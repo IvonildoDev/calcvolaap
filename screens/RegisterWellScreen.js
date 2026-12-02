@@ -5,16 +5,16 @@ import {
     StyleSheet,
     ScrollView,
     TextInput,
-    TouchableOpacity,
-    Alert,
-    ActivityIndicator,
+    TouchableOpacity,    ActivityIndicator,
     Platform
 } from 'react-native';
+import { Alert } from '../components/AppAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { Picker } from '@react-native-picker/picker';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { COLORS, SPACING, CARD_STYLES, INPUT_STYLES, BUTTON_STYLES } from '../theme/theme';
 import { addWell } from '../services/database';
+import { parseDiameter } from '../services/volume';
 
 export default function RegisterWellScreen({ navigation }) {
     const [de, setDe] = useState('');
@@ -61,7 +61,7 @@ export default function RegisterWellScreen({ navigation }) {
             const wellData = {
                 de: de.trim().toUpperCase(),
                 para: para.trim().toUpperCase(),
-                diam: parseInt(diam),
+                diam: parseDiameter(diam),
                 comp: parseFloat(comp),
             };
             await addWell(wellData);
@@ -70,6 +70,10 @@ export default function RegisterWellScreen({ navigation }) {
                 { text: 'Ver Lista', onPress: () => navigation.navigate('Wells') },
             ]);
         } catch (error) {
+            if (error.code === 'DUPLICATE_WELL') {
+                Alert.alert('Poço já cadastrado', error.message, [{ text: 'OK' }]);
+                return;
+            }
             Alert.alert('Erro', 'Não foi possível cadastrar o poço. Tente novamente.');
         } finally {
             setIsLoading(false);

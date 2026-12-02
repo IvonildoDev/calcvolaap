@@ -1,10 +1,12 @@
-import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, FlatList, TextInput, TouchableOpacity, Alert, ActivityIndicator, Platform } from 'react-native';
+import React, { useState } from 'react';
+import { View, Text, StyleSheet, FlatList, TextInput, ActivityIndicator, Platform } from 'react-native';
+import { Alert } from '../components/AppAlert';
 import { MaterialIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
 import { getAllWells, searchWells as searchWellsDB } from '../services/database';
+import { formatDiameter } from '../services/volume';
 
-export default function WellsScreen({ navigation }) {
+export default function WellsScreen() {
     const [wells, setWells] = useState([]);
     const [filteredWells, setFilteredWells] = useState([]);
     const [isSearching, setIsSearching] = useState(false);
@@ -64,7 +66,7 @@ export default function WellsScreen({ navigation }) {
         <View style={[styles.tableRow, { backgroundColor: index % 2 === 0 ? '#f8f9fa' : 'white' }]}>
             <Text style={[styles.tableCell, { flex: 1 }]}>{item.de}</Text>
             <Text style={[styles.tableCell, { flex: 1 }]}>{item.para}</Text>
-            <Text style={[styles.tableCell, { flex: 0.8, textAlign: 'center' }]}>{item.diam}"</Text>
+            <Text style={[styles.tableCell, { flex: 0.8, textAlign: 'center' }]}>{formatDiameter(item.diam)}"</Text>
             <Text style={[styles.tableCell, { flex: 1, textAlign: 'right' }]}>{item.comp}m</Text>
         </View>
     );

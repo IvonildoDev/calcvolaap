@@ -6,12 +6,11 @@ import {
     ScrollView,
     Linking,
     TouchableOpacity,
-    Image,
     Platform
 } from 'react-native';
-import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
+import { MaterialCommunityIcons } from '@expo/vector-icons';
 import Logo from '../components/Logo';
-import { COLORS, SPACING, FONTS, SHADOWS, CARD_STYLES } from '../theme/theme';
+import { COLORS, SPACING, FONTS, CARD_STYLES } from '../theme/theme';
 
 const AboutScreen = () => {
     const appVersion = "1.0.0";
@@ -71,40 +70,6 @@ const AboutScreen = () => {
                     <Text style={styles.featureText}>
                         Conversão automática entre litros e barris (BBL)
                     </Text>
-                </View>
-            </View>
-            <View style={styles.card}>
-                <View style={styles.cardHeader}>
-                    <MaterialCommunityIcons name="code-tags" size={24} color={COLORS.primary} />
-                    <Text style={styles.cardTitle}>Tecnologias Utilizadas</Text>
-                </View>
-                <View style={styles.techItem}>
-                    <MaterialCommunityIcons name="react" size={24} color="#61DAFB" />
-                    <View style={styles.techInfo}>
-                        <Text style={styles.techName}>React Native</Text>
-                        <Text style={styles.techDesc}>Framework para desenvolvimento de aplicações móveis</Text>
-                    </View>
-                </View>
-                <View style={styles.techItem}>
-                    <MaterialCommunityIcons name="language-javascript" size={24} color="#F7DF1E" />
-                    <View style={styles.techInfo}>
-                        <Text style={styles.techName}>JavaScript</Text>
-                        <Text style={styles.techDesc}>Linguagem de programação</Text>
-                    </View>
-                </View>
-                <View style={styles.techItem}>
-                    <MaterialIcons name="storage" size={24} color="#4CAF50" />
-                    <View style={styles.techInfo}>
-                        <Text style={styles.techName}>AsyncStorage</Text>
-                        <Text style={styles.techDesc}>Sistema de armazenamento local de dados</Text>
-                    </View>
-                </View>
-                <View style={styles.techItem}>
-                    <MaterialCommunityIcons name="navigation" size={24} color="#FF9800" />
-                    <View style={styles.techInfo}>
-                        <Text style={styles.techName}>React Navigation</Text>
-                        <Text style={styles.techDesc}>Biblioteca para navegação entre telas</Text>
-                    </View>
                 </View>
             </View>
             <View style={styles.card}>
@@ -188,27 +153,6 @@ const styles = StyleSheet.create({
         color: COLORS.text,
         marginLeft: SPACING.sm,
         flex: 1,
-    },
-    techItem: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        paddingVertical: SPACING.sm,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.borderLight,
-    },
-    techInfo: {
-        marginLeft: SPACING.sm,
-        flex: 1,
-    },
-    techName: {
-        fontSize: FONTS.size.md,
-        fontWeight: FONTS.weight.medium,
-        color: COLORS.text,
-    },
-    techDesc: {
-        fontSize: FONTS.size.sm,
-        color: COLORS.textSecondary,
-        marginTop: 2,
     },
     developerContainer: {
         flexDirection: 'row',

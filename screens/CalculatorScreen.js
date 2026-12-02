@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef, useMemo } from 'react';
 import {
     View,
     Text,
@@ -7,632 +7,449 @@ import {
     TextInput,
     TouchableOpacity,
     Keyboard,
-    Alert,
-    FlatList,
-    Modal,
-    Platform
+    Share,
 } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
+import { Alert } from '../components/AppAlert';
 import AsyncStorage from '@react-native-async-storage/async-storage';
-import { Picker } from '@react-native-picker/picker';
-import { MaterialCommunityIcons, MaterialIcons } from '@expo/vector-icons';
-import Logo from '../components/Logo';
-import { COLORS, SPACING, FONTS, CARD_STYLES, INPUT_STYLES, BUTTON_STYLES } from '../theme/theme';
+import OptionPicker from '../components/OptionPicker';
+import { Ionicons } from '@expo/vector-icons';
+import { COLORS, SPACING } from '../theme/theme';
 import { searchWells } from '../services/database';
+import {
+    PIPES,
+    OPERATIONS,
+    computeVolume,
+    formatNumber,
+    formatDiameter,
+} from '../services/volume';
 
-const CalculatorScreen = ({ navigation }) => {
+const CalculatorScreen = () => {
     const [wellName, setWellName] = useState('');
     const [distance, setDistance] = useState('');
-    const [selectedPipe, setSelectedPipe] = useState('');
-    const [selectedOperation, setSelectedOperation] = useState('');
-    const [result, setResult] = useState(null);
+    const [selectedPipe, setSelectedPipe] = useState('2');
+    const [selectedOperation, setSelectedOperation] = useState('1');
+    const [saved, setSaved] = useState(false);
+    const [keyboardOpen, setKeyboardOpen] = useState(false);
 
-    // Estados para busca de poços
-    const [wellSuggestions, setWellSuggestions] = useState([]);
-    const [showSuggestions, setShowSuggestions] = useState(false);
-    const [isSearching, setIsSearching] = useState(false);
+    const [suggestions, setSuggestions] = useState([]);
+    const searchId = useRef(0);
 
-    // Constants for pipe types and their volume conversion factors - matching the web version
-    const PIPE_CONSTANTS = {
-        '1': { name: 'Tubo (2 3/8)', constant: 2.019 },
-        '2': { name: 'Tubo (2 7/8)', constant: 3.020 },
-        '3': { name: 'Tubo (3 1/2)', constant: 4.531 }
-    };
+    // Esconde o painel de resultado enquanto o teclado está aberto
+    useEffect(() => {
+        const show = Keyboard.addListener('keyboardDidShow', () => setKeyboardOpen(true));
+        const hide = Keyboard.addListener('keyboardDidHide', () => setKeyboardOpen(false));
+        return () => {
+            show.remove();
+            hide.remove();
+        };
+    }, []);
 
-    // Operation types
-    const OPERATION_TYPES = {
-        '1': 'Desparafinação Térmica',
-        '2': 'Passagem de Pig',
-        '3': 'Desparafinação Térmica e Passagem de Pig',
-        '4': 'Preenchimento de Linha de produção',
-        '5': 'Preenchimento de coluna',
-        '6': 'Teste de estanquidade',
-        '7': 'Teste hidrostático',
-    };
+    // Volume recalculado a cada mudança de distância/tubo
+    const volume = useMemo(() => computeVolume(distance, selectedPipe), [distance, selectedPipe]);
 
-    // Barrel conversion constant
-    const LITERS_TO_BBL = 159; // 159 liters = 1 bbl
-
-    // Função para buscar poços conforme o usuário digita
     const handleWellNameChange = async (text) => {
         setWellName(text);
+        setSaved(false);
+        const query = text.trim();
+        const currentSearch = ++searchId.current;
 
-        if (text.trim().length >= 2) {
-            setIsSearching(true);
-            try {
-                const suggestions = await searchWells(text.trim());
-                // Limita a 10 sugestões e remove duplicatas baseadas em 'de'
-                const uniqueSuggestions = suggestions
-                    .filter((item, index, self) =>
-                        index === self.findIndex(t => t.de === item.de)
-                    )
-                    .slice(0, 10);
-                setWellSuggestions(uniqueSuggestions);
-                setShowSuggestions(uniqueSuggestions.length > 0);
-            } catch (error) {
-                console.error('Erro ao buscar poços:', error);
-                setWellSuggestions([]);
-                setShowSuggestions(false);
-            } finally {
-                setIsSearching(false);
-            }
-        } else {
-            setWellSuggestions([]);
-            setShowSuggestions(false);
-        }
-    };
-
-    // Função para selecionar um poço das sugestões
-    const selectWell = (well) => {
-        setWellName(well.de);
-        setShowSuggestions(false);
-        setWellSuggestions([]);
-
-        // Se existir uma distância conhecida entre os poços, pode preencher automaticamente
-        if (well.comp) {
-            setDistance(well.comp.toString());
-        }
-    };
-
-    const calculateVolume = () => {
-        if (!wellName || !distance || !selectedPipe || !selectedOperation) {
-            Alert.alert(
-                'Campos obrigatórios',
-                'Por favor, preencha todos os campos para calcular o volume.',
-                [{ text: 'OK' }]
-            );
+        if (query.length < 2) {
+            setSuggestions([]);
             return;
         }
-
-        const distanceValue = parseFloat(distance);
-        if (isNaN(distanceValue) || distanceValue <= 0) {
-            Alert.alert(
-                'Valor inválido',
-                'Por favor, insira um valor numérico válido para a distância.',
-                [{ text: 'OK' }]
-            );
-            return;
-        }
-
-        const pipeConstant = PIPE_CONSTANTS[selectedPipe].constant;
-        const operationType = OPERATION_TYPES[selectedOperation];
-
-        // Cálculo do volume em litros
-        const volumeInLiters = distanceValue * pipeConstant;
-
-        // Conversão para barris
-        const volumeInBarrels = volumeInLiters / LITERS_TO_BBL;
-
-        const calculationResult = {
-            wellName,
-            distance: distanceValue,
-            pipeType: PIPE_CONSTANTS[selectedPipe].name,
-            operationType,
-            volumeInLiters: Math.round(volumeInLiters * 100) / 100,
-            volumeInBarrels: Math.round(volumeInBarrels * 100) / 100,
-            date: new Date().toLocaleString('pt-BR')
-        };
-
-        setResult(calculationResult);
-        Keyboard.dismiss();
-
-        // Salva o cálculo no histórico
-        saveCalculation(calculationResult);
-    };
-
-    const saveCalculation = async (calculationResult) => {
         try {
-            // Gerar um ID único para o cálculo
-            const calculationId = Date.now().toString() + Math.random().toString(36).substr(2, 9);
+            const found = await searchWells(query);
+            if (currentSearch !== searchId.current) return; // resposta antiga, ignora
+            const unique = found
+                .filter((item, index, self) => index === self.findIndex((t) => t.de === item.de))
+                .slice(0, 6);
+            setSuggestions(unique);
+        } catch (error) {
+            console.error('Erro ao buscar poços:', error);
+            setSuggestions([]);
+        }
+    };
 
-            const calculationToSave = {
-                id: calculationId,
-                wellName: calculationResult.wellName,
-                distance: calculationResult.distance,
-                pipeType: calculationResult.pipeType,
-                operationType: calculationResult.operationType,
-                volumeLiters: calculationResult.volumeInLiters,
-                volumeBBL: calculationResult.volumeInBarrels,
-                date: calculationResult.date
+    const selectWell = (well) => {
+        searchId.current++;
+        setWellName(well.de);
+        setSuggestions([]);
+        if (well.comp) setDistance(String(well.comp));
+        setSaved(false);
+        Keyboard.dismiss();
+    };
+
+    const summary = volume
+        ? `${wellName || 'Poço'} · ${distance} m · tubo ${PIPES[selectedPipe].label}″`
+        : 'Informe uma distância maior que zero';
+
+    const saveCalculation = async () => {
+        if (!volume) return;
+        if (!wellName.trim()) {
+            Alert.alert('Poço obrigatório', 'Informe o nome do poço para salvar no histórico.');
+            return;
+        }
+        try {
+            const entry = {
+                id: Date.now().toString() + Math.random().toString(36).slice(2, 11),
+                wellName: wellName.trim(),
+                distance: volume.distance,
+                pipeType: PIPES[selectedPipe].name,
+                operationType: OPERATIONS[selectedOperation],
+                volumeLiters: Math.round(volume.liters * 100) / 100,
+                volumeBBL: Math.round(volume.barrels * 100) / 100,
+                date: new Date().toLocaleString('pt-BR'),
             };
-
-            // Recuperar cálculos existentes
-            const existingCalculationsJSON = await AsyncStorage.getItem('calculations');
-            let calculations = [];
-
-            if (existingCalculationsJSON) {
-                calculations = JSON.parse(existingCalculationsJSON);
-            }
-
-            // Adicionar o novo cálculo
-            calculations.unshift(calculationToSave); // Adiciona no início da lista
-
-            // Limitar a 50 cálculos no histórico
-            if (calculations.length > 50) {
-                calculations = calculations.slice(0, 50);
-            }
-
-            // Salvar de volta no AsyncStorage
-            await AsyncStorage.setItem('calculations', JSON.stringify(calculations));
-
+            const json = await AsyncStorage.getItem('calculations');
+            const list = json ? JSON.parse(json) : [];
+            list.unshift(entry);
+            await AsyncStorage.setItem('calculations', JSON.stringify(list.slice(0, 50)));
+            setSaved(true);
         } catch (error) {
             console.error('Erro ao salvar cálculo:', error);
-            Alert.alert(
-                'Aviso',
-                'Cálculo realizado, mas não foi possível salvar no histórico.',
-                [{ text: 'OK' }]
-            );
+            Alert.alert('Erro', 'Não foi possível salvar o cálculo no histórico.');
+        }
+    };
+
+    const shareResult = async () => {
+        if (!volume) return;
+        try {
+            await Share.share({
+                message:
+                    `Poço: ${wellName || '-'}\n` +
+                    `Operação: ${OPERATIONS[selectedOperation]}\n` +
+                    `Tubo: ${PIPES[selectedPipe].name} · ${distance} m\n` +
+                    `Volume: ${formatNumber(volume.liters)} L (${formatNumber(volume.barrels)} bbl)`,
+            });
+        } catch (error) {
+            console.error('Erro ao compartilhar:', error);
         }
     };
 
     const clearFields = () => {
+        searchId.current++;
         setWellName('');
         setDistance('');
-        setSelectedPipe('');
-        setSelectedOperation('');
-        setResult(null);
-        setWellSuggestions([]);
-        setShowSuggestions(false);
+        setSuggestions([]);
+        setSaved(false);
     };
 
     return (
-        <SafeAreaView style={styles.safeArea}>
-            <ScrollView contentContainerStyle={styles.container}>
-                <View style={[styles.logoContainer, { marginTop: Platform.OS === 'android' ? 32 : 0 }]}>
-                    <Logo size="large" horizontal={true} />
+        <View style={styles.screen}>
+            <View style={styles.header}>
+                <View style={styles.logoMark}>
+                    <Ionicons name="water" size={22} color="#fff" />
                 </View>
+                <View style={styles.headerText}>
+                    <Text style={styles.title}>Calcular volume</Text>
+                    <Text style={styles.subtitle}>Operações em poços</Text>
+                </View>
+                <TouchableOpacity
+                    onPress={clearFields}
+                    accessibilityRole="button"
+                    accessibilityLabel="Limpar campos"
+                    style={styles.clearBtn}
+                >
+                    <Ionicons name="refresh" size={22} color={COLORS.textSecondary} />
+                </TouchableOpacity>
+            </View>
 
-                <View style={styles.card}>
-                    <Text style={styles.cardTitle}>Dados da Operação</Text>
-
-                    <View style={styles.inputContainer}>
-                        <Text style={styles.label}>
-                            <MaterialCommunityIcons name="barrel" size={18} color={COLORS.primary} /> Nome do Poço:
-                        </Text>
-                        <View style={styles.wellInputContainer}>
-                            <TextInput
-                                style={[styles.input, showSuggestions && styles.inputWithSuggestions]}
-                                placeholder="Digite o nome do poço (ex: PIR-01)"
-                                value={wellName}
-                                onChangeText={handleWellNameChange}
-                                placeholderTextColor={COLORS.textLight}
-                                onFocus={() => {
-                                    if (wellName.trim().length >= 2 && wellSuggestions.length > 0) {
-                                        setShowSuggestions(true);
-                                    }
-                                }}
-                            />
-                            {isSearching && (
-                                <View style={styles.searchingIndicator}>
-                                    <MaterialIcons name="search" size={16} color={COLORS.primary} />
-                                </View>
-                            )}
-
-                            {/* Modal para sugestões */}
-                            <Modal
-                                visible={showSuggestions}
-                                transparent={true}
-                                animationType="fade"
-                                onRequestClose={() => setShowSuggestions(false)}
-                            >
-                                <TouchableOpacity
-                                    style={styles.modalOverlay}
-                                    activeOpacity={1}
-                                    onPress={() => setShowSuggestions(false)}
-                                >
-                                    <View style={styles.suggestionsContainer}>
-                                        <View style={styles.suggestionsHeader}>
-                                            <Text style={styles.suggestionsTitle}>Poços Encontrados</Text>
-                                            <TouchableOpacity
-                                                onPress={() => setShowSuggestions(false)}
-                                                style={styles.closeButton}
-                                            >
-                                                <MaterialIcons name="close" size={20} color={COLORS.textSecondary} />
-                                            </TouchableOpacity>
-                                        </View>
-                                        <FlatList
-                                            data={wellSuggestions}
-                                            keyExtractor={(item, index) => `${item.de}-${index}`}
-                                            renderItem={({ item }) => (
-                                                <TouchableOpacity
-                                                    style={styles.suggestionItem}
-                                                    onPress={() => selectWell(item)}
-                                                >
-                                                    <View style={styles.suggestionContent}>
-                                                        <Text style={styles.suggestionWellName}>{item.de}</Text>
-                                                        <Text style={styles.suggestionDetails}>
-                                                            Para: {item.para} | Diâm: {item.diam}" | Comp: {item.comp}m
-                                                        </Text>
-                                                    </View>
-                                                    <MaterialIcons name="arrow-forward" size={16} color={COLORS.primary} />
-                                                </TouchableOpacity>
-                                            )}
-                                            style={styles.suggestionsList}
-                                            showsVerticalScrollIndicator={false}
-                                        />
-                                    </View>
-                                </TouchableOpacity>
-                            </Modal>
-                        </View>
-                    </View>
-
-                    <View style={styles.inputContainer}>
-                        <Text style={styles.label}>
-                            <MaterialIcons name="straighten" size={18} color={COLORS.primary} /> Distância (Metros):
-                        </Text>
+            <ScrollView
+                contentContainerStyle={styles.form}
+                keyboardShouldPersistTaps="handled"
+            >
+                {/* Poço */}
+                <View style={[styles.field, styles.fieldRaised]}>
+                    <Text style={styles.label}>Poço</Text>
+                    <View style={styles.inputRow}>
+                        <Ionicons name="search" size={18} color={COLORS.textSecondary} />
                         <TextInput
-                            style={styles.input}
-                            placeholder="Digite a distância"
-                            keyboardType="numeric"
-                            value={distance}
-                            onChangeText={setDistance}
-                            placeholderTextColor={COLORS.textLight}
+                            style={styles.inputFlex}
+                            placeholder="Buscar poço, ex.: PIR-01"
+                            placeholderTextColor={COLORS.placeholder}
+                            value={wellName}
+                            onChangeText={handleWellNameChange}
+                            autoCapitalize="characters"
+                            autoCorrect={false}
                         />
                     </View>
-
-                    <View style={styles.inputContainer}>
-                        <Text style={styles.label}>
-                            <MaterialCommunityIcons name="pipe" size={18} color={COLORS.primary} /> Diâmetro do Tubo:
-                        </Text>
-                        <View style={styles.pickerContainer}>
-                            <Picker
-                                selectedValue={selectedPipe}
-                                onValueChange={(itemValue) => setSelectedPipe(itemValue)}
-                                style={styles.picker}
-                                dropdownIconColor={COLORS.primary}
-                            >
-                                <Picker.Item label="Selecione o diâmetro do tubo" value="" color={COLORS.textLight} />
-                                <Picker.Item label="Tubo (2 3/8)" value="1" color={COLORS.text} />
-                                <Picker.Item label="Tubo (2 7/8)" value="2" color={COLORS.text} />
-                                <Picker.Item label="Tubo (3 1/2)" value="3" color={COLORS.text} />
-                            </Picker>
+                    {suggestions.length > 0 && (
+                        <View style={styles.suggestions}>
+                            {suggestions.map((item, index) => (
+                                <TouchableOpacity
+                                    key={`${item.de}-${index}`}
+                                    style={[
+                                        styles.suggestionItem,
+                                        index === suggestions.length - 1 && styles.suggestionLast,
+                                    ]}
+                                    onPress={() => selectWell(item)}
+                                >
+                                    <View style={styles.flex1}>
+                                        <Text style={styles.suggestionName}>{item.de}</Text>
+                                        <Text style={styles.suggestionMeta}>
+                                            Para {item.para} · {formatDiameter(item.diam)}″
+                                        </Text>
+                                    </View>
+                                    <Text style={styles.suggestionComp}>{item.comp} m</Text>
+                                </TouchableOpacity>
+                            ))}
                         </View>
-                    </View>
+                    )}
+                </View>
 
-                    <View style={styles.inputContainer}>
-                        <Text style={styles.label}>
-                            <MaterialCommunityIcons name="wrench" size={18} color={COLORS.primary} /> Tipo de Operação:
-                        </Text>
-                        <View style={styles.pickerContainer}>
-                            <Picker
-                                selectedValue={selectedOperation}
-                                onValueChange={(itemValue) => setSelectedOperation(itemValue)}
-                                style={styles.picker}
-                                dropdownIconColor={COLORS.primary}
-                            >
-                                <Picker.Item label="Selecione o tipo de operação" value="" color={COLORS.textLight} />
-                                <Picker.Item label="Desparafinação Térmica" value="1" color={COLORS.text} />
-                                <Picker.Item label="Passagem de Pig" value="2" color={COLORS.text} />
-                                <Picker.Item label="Desparafinação Térmica e Passagem de Pig" value="3" color={COLORS.text} />
-                                <Picker.Item label="Preenchimento de Linha de produção" value="4" color={COLORS.text} />
-                                <Picker.Item label="Preenchimento de coluna" value="5" color={COLORS.text} />
-                                <Picker.Item label="Teste de estanquidade" value="6" color={COLORS.text} />
-                                <Picker.Item label="Teste hidrostático" value="7" color={COLORS.text} />
-                            </Picker>
-                        </View>
-                    </View>
-
-                    <View style={styles.buttonContainer}>
-                        <TouchableOpacity style={styles.calculateButton} onPress={calculateVolume}>
-                            <MaterialCommunityIcons name="calculator" size={20} color="white" />
-                            <Text style={styles.buttonText}>Calcular Volume</Text>
-                        </TouchableOpacity>
-
-                        <TouchableOpacity style={styles.clearButton} onPress={clearFields}>
-                            <MaterialIcons name="clear" size={20} color={COLORS.text} />
-                            <Text style={[styles.buttonText, { color: COLORS.text }]}>Limpar Campos</Text>
-                        </TouchableOpacity>
+                {/* Distância */}
+                <View style={styles.field}>
+                    <Text style={styles.label}>Distância</Text>
+                    <View style={styles.inputRow}>
+                        <TextInput
+                            style={styles.inputFlex}
+                            placeholder="0"
+                            placeholderTextColor={COLORS.placeholder}
+                            keyboardType="decimal-pad"
+                            value={distance}
+                            onChangeText={(t) => {
+                                setDistance(t);
+                                setSaved(false);
+                            }}
+                        />
+                        <Text style={styles.suffix}>metros</Text>
                     </View>
                 </View>
 
-                {result && (
-                    <View style={styles.resultCard}>
-                        <View style={styles.resultHeader}>
-                            <MaterialCommunityIcons name="check-circle" size={24} color={COLORS.success} />
-                            <Text style={styles.resultTitle}>Resultado do Cálculo</Text>
-                        </View>
-
-                        <View style={styles.divider} />
-
-                        <View style={styles.resultInfo}>
-                            <View style={styles.resultRow}>
-                                <Text style={styles.resultLabel}>Poço:</Text>
-                                <Text style={styles.resultValue}>{result.wellName}</Text>
-                            </View>
-                            <View style={styles.resultRow}>
-                                <Text style={styles.resultLabel}>Distância:</Text>
-                                <Text style={styles.resultValue}>{result.distance}m</Text>
-                            </View>
-                            <View style={styles.resultRow}>
-                                <Text style={styles.resultLabel}>Tubo:</Text>
-                                <Text style={styles.resultValue}>{result.pipeType}</Text>
-                            </View>
-                            <View style={styles.resultRow}>
-                                <Text style={styles.resultLabel}>Operação:</Text>
-                                <Text style={styles.resultValue}>{result.operationType}</Text>
-                            </View>
-                        </View>
-
-                        <View style={styles.volumeResults}>
-                            <View style={styles.volumeItem}>
-                                <MaterialCommunityIcons name="barrel" size={32} color={COLORS.primary} />
-                                <Text style={styles.volumeValue}>{result.volumeInLiters}</Text>
-                                <Text style={styles.volumeUnit}>LITROS</Text>
-                            </View>
-
-                            <View style={styles.volumeDivider} />
-
-                            <View style={styles.volumeItem}>
-                                <MaterialCommunityIcons name="oil-barrel" size={32} color={COLORS.primary} />
-                                <Text style={styles.volumeValue}>{result.volumeInBarrels}</Text>
-                                <Text style={styles.volumeUnit}>BARRIS</Text>
-                            </View>
-                        </View>
-
-                        <Text style={styles.calculationDate}>
-                            Calculado em: {result.date}
-                        </Text>
+                {/* Diâmetro */}
+                <View style={styles.field}>
+                    <Text style={styles.label}>Diâmetro do tubo</Text>
+                    <View style={styles.chips}>
+                        {Object.entries(PIPES).map(([id, pipe]) => {
+                            const active = selectedPipe === id;
+                            return (
+                                <TouchableOpacity
+                                    key={id}
+                                    style={[styles.chip, active && styles.chipActive]}
+                                    onPress={() => {
+                                        setSelectedPipe(id);
+                                        setSaved(false);
+                                    }}
+                                    accessibilityRole="button"
+                                    accessibilityState={{ selected: active }}
+                                >
+                                    <Text style={[styles.chipTitle, active && styles.chipTitleActive]}>
+                                        {pipe.label}″
+                                    </Text>
+                                    <Text style={[styles.chipSub, active && styles.chipSubActive]}>
+                                        {String(pipe.constant).replace('.', ',')} L/m
+                                    </Text>
+                                </TouchableOpacity>
+                            );
+                        })}
                     </View>
-                )}
+                </View>
 
-                <View style={styles.footer}>
-                    <Text style={styles.footerText}>
-                        Desenvolvido para otimização de operações petrolíferas
-                    </Text>
+                {/* Operação */}
+                <View style={styles.field}>
+                    <Text style={styles.label}>Tipo de operação</Text>
+                    <OptionPicker
+                        title="Tipo de operação"
+                        placeholder="Selecione um serviço"
+                        value={selectedOperation}
+                        options={Object.entries(OPERATIONS).map(([id, name]) => ({ value: id, label: name }))}
+                        onChange={(v) => {
+                            setSelectedOperation(v);
+                            setSaved(false);
+                        }}
+                    />
                 </View>
             </ScrollView>
-        </SafeAreaView>
+
+            {!keyboardOpen && (
+                <View style={styles.sheet}>
+                    <Text style={styles.sheetKicker}>VOLUME CALCULADO · ATUALIZA AO DIGITAR</Text>
+                    <View style={styles.sheetValues}>
+                        <View style={styles.flex1}>
+                            <Text style={styles.bigValue}>{volume ? formatNumber(volume.liters) : '—'}</Text>
+                            <Text style={styles.bigUnit}>litros</Text>
+                        </View>
+                        <View style={styles.sheetDivider} />
+                        <View style={styles.flex1}>
+                            <Text style={styles.bigValue}>{volume ? formatNumber(volume.barrels) : '—'}</Text>
+                            <Text style={styles.bigUnit}>barris</Text>
+                        </View>
+                    </View>
+                    <Text style={styles.sheetSummary}>{summary}</Text>
+                    <View style={styles.sheetActions}>
+                        <TouchableOpacity
+                            style={[styles.saveBtn, !volume && styles.btnDisabled]}
+                            onPress={saveCalculation}
+                            disabled={!volume}
+                            accessibilityRole="button"
+                        >
+                            <Ionicons
+                                name={saved ? 'checkmark-circle' : 'save-outline'}
+                                size={20}
+                                color={COLORS.navy}
+                            />
+                            <Text style={styles.saveText}>
+                                {saved ? 'Salvo no histórico' : 'Salvar no histórico'}
+                            </Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                            style={[styles.shareBtn, !volume && styles.btnDisabled]}
+                            onPress={shareResult}
+                            disabled={!volume}
+                            accessibilityRole="button"
+                            accessibilityLabel="Compartilhar resultado"
+                        >
+                            <Ionicons name="share-social-outline" size={20} color="#fff" />
+                            <Text style={styles.shareText}>Compartilhar</Text>
+                        </TouchableOpacity>
+                    </View>
+                </View>
+            )}
+        </View>
     );
 };
 
 const styles = StyleSheet.create({
-    safeArea: {
-        flex: 1,
-        backgroundColor: COLORS.background,
-    },
-    container: {
-        flexGrow: 1,
-        padding: SPACING.md,
-        backgroundColor: COLORS.background,
-    },
-    logoContainer: {
-        alignItems: 'center',
-        marginBottom: SPACING.lg,
-        marginTop: SPACING.sm,
-    },
-    card: {
-        ...CARD_STYLES.container,
-    },
-    cardTitle: {
-        ...CARD_STYLES.title,
-        textAlign: 'center',
-    },
-    inputContainer: {
-        ...INPUT_STYLES.container,
-    },
-    label: {
-        ...INPUT_STYLES.label,
-        fontSize: 14,
-        marginBottom: SPACING.xs,
-        fontWeight: '500',
-        color: COLORS.text,
-    },
-    wellInputContainer: {
-        position: 'relative',
-    },
-    inputWithSuggestions: {
-        borderBottomLeftRadius: 0,
-        borderBottomRightRadius: 0,
-        borderBottomWidth: 0,
-    },
-    searchingIndicator: {
-        position: 'absolute',
-        right: 12,
-        top: 12,
-    },
-    modalOverlay: {
-        flex: 1,
-        backgroundColor: 'rgba(0, 0, 0, 0.5)',
-        justifyContent: 'center',
-        alignItems: 'center',
-        padding: SPACING.lg,
-    },
-    suggestionsContainer: {
-        backgroundColor: COLORS.surface,
-        borderRadius: 12,
-        maxHeight: '70%',
-        width: '100%',
-        shadowColor: '#000',
-        shadowOffset: {
-            width: 0,
-            height: 8,
-        },
-        shadowOpacity: 0.25,
-        shadowRadius: 10,
-        elevation: 10,
-    },
-    suggestionsHeader: {
+    flex1: { flex: 1 },
+    screen: { flex: 1, backgroundColor: COLORS.background },
+    header: {
         flexDirection: 'row',
-        justifyContent: 'space-between',
         alignItems: 'center',
-        padding: SPACING.md,
-        borderBottomWidth: 1,
-        borderBottomColor: COLORS.borderLight,
+        paddingHorizontal: SPACING.lg - 4,
+        paddingTop: SPACING.md,
+        paddingBottom: SPACING.sm,
+        gap: 12,
     },
-    suggestionsTitle: {
-        fontSize: 18,
-        fontWeight: 'bold',
-        color: COLORS.text,
+    logoMark: {
+        width: 40,
+        height: 40,
+        borderRadius: 12,
+        backgroundColor: COLORS.primary,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    closeButton: {
-        padding: SPACING.xs,
+    headerText: { flex: 1 },
+    title: { fontSize: 20, fontWeight: '700', color: COLORS.text },
+    subtitle: { fontSize: 13, color: COLORS.textSecondary },
+    clearBtn: {
+        width: 44,
+        height: 44,
+        alignItems: 'center',
+        justifyContent: 'center',
     },
-    suggestionsList: {
-        maxHeight: 300,
+    form: {
+        paddingHorizontal: SPACING.lg - 4,
+        paddingTop: 4,
+        paddingBottom: SPACING.lg,
+        gap: 18,
+    },
+    field: { gap: 6 },
+    fieldRaised: { zIndex: 10 },
+    label: { fontSize: 13, fontWeight: '600', color: COLORS.text },
+    inputRow: {
+        flexDirection: 'row',
+        alignItems: 'center',
+        height: 48,
+        borderWidth: 1,
+        borderColor: COLORS.fieldBorder,
+        borderRadius: 12,
+        backgroundColor: COLORS.surface,
+        paddingHorizontal: 14,
+        gap: 10,
+    },
+    inputFlex: { flex: 1, fontSize: 16, color: COLORS.text, paddingVertical: 0 },
+    suffix: { fontSize: 14, fontWeight: '600', color: COLORS.textSecondary },
+    suggestions: {
+        position: 'absolute',
+        top: 80,
+        left: 0,
+        right: 0,
+        backgroundColor: COLORS.surface,
+        borderWidth: 1,
+        borderColor: COLORS.fieldBorder,
+        borderRadius: 12,
+        overflow: 'hidden',
+        elevation: 8,
+        shadowColor: '#0F2350',
+        shadowOpacity: 0.14,
+        shadowRadius: 12,
+        shadowOffset: { width: 0, height: 8 },
     },
     suggestionItem: {
         flexDirection: 'row',
         alignItems: 'center',
-        justifyContent: 'space-between',
-        padding: SPACING.md,
+        minHeight: 48,
+        paddingHorizontal: 14,
+        paddingVertical: 10,
         borderBottomWidth: 1,
         borderBottomColor: COLORS.borderLight,
+        gap: 12,
     },
-    suggestionContent: {
+    suggestionLast: { borderBottomWidth: 0 },
+    suggestionName: { fontSize: 15, fontWeight: '600', color: COLORS.primary },
+    suggestionMeta: { fontSize: 12, color: COLORS.textSecondary },
+    suggestionComp: { fontSize: 13, fontWeight: '600', color: COLORS.text },
+    chips: { flexDirection: 'row', gap: 8 },
+    chip: {
         flex: 1,
-    },
-    suggestionWellName: {
-        fontSize: 16,
-        fontWeight: 'bold',
-        color: COLORS.primary,
-        marginBottom: SPACING.xs,
-    },
-    suggestionDetails: {
-        fontSize: 13,
-        color: COLORS.textSecondary,
-    },
-    input: {
-        ...INPUT_STYLES.input,
-    },
-    pickerContainer: {
+        minHeight: 58,
+        alignItems: 'center',
+        justifyContent: 'center',
         borderWidth: 1,
-        borderColor: COLORS.border,
-        borderRadius: 8,
+        borderColor: COLORS.fieldBorder,
+        borderRadius: 12,
         backgroundColor: COLORS.surface,
-        overflow: 'hidden',
     },
-    picker: {
-        height: 50,
-        color: COLORS.text,
+    chipActive: { borderWidth: 2, borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft },
+    chipTitle: { fontSize: 16, fontWeight: '600', color: COLORS.text },
+    chipTitleActive: { fontWeight: '700', color: COLORS.navy },
+    chipSub: { fontSize: 11, color: COLORS.textSecondary },
+    chipSubActive: { color: COLORS.navy },
+    sheet: {
+        backgroundColor: COLORS.navy,
+        borderTopLeftRadius: 22,
+        borderTopRightRadius: 22,
+        paddingHorizontal: SPACING.lg - 4,
+        paddingTop: 18,
+        paddingBottom: 16,
+        gap: 12,
     },
-    buttonContainer: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        marginTop: SPACING.md,
-        gap: SPACING.sm,
-    },
-    calculateButton: {
-        ...BUTTON_STYLES.primary,
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: SPACING.xs,
-    },
-    clearButton: {
-        ...BUTTON_STYLES.secondary,
-        flex: 1,
-        flexDirection: 'row',
-        alignItems: 'center',
-        justifyContent: 'center',
-        gap: SPACING.xs,
-    },
-    buttonText: {
-        fontSize: 16,
-        fontWeight: '600',
-        color: 'white',
-    },
-    resultCard: {
-        ...CARD_STYLES.container,
-        marginTop: SPACING.md,
-    },
-    resultHeader: {
-        flexDirection: 'row',
-        alignItems: 'center',
-        marginBottom: SPACING.md,
-    },
-    resultTitle: {
-        fontSize: 20,
-        fontWeight: 'bold',
-        color: COLORS.text,
-        marginLeft: SPACING.sm,
-    },
-    divider: {
-        height: 1,
-        backgroundColor: COLORS.borderLight,
-        marginVertical: SPACING.sm,
-    },
-    resultInfo: {
-        marginBottom: SPACING.sm,
-    },
-    resultRow: {
-        flexDirection: 'row',
-        justifyContent: 'space-between',
-        marginBottom: SPACING.xs,
-    },
-    resultLabel: {
-        fontSize: 14,
-        color: COLORS.textSecondary,
-    },
-    resultValue: {
-        fontSize: 14,
-        fontWeight: '500',
-        color: COLORS.text,
-    },
-    volumeResults: {
-        flexDirection: 'row',
-        justifyContent: 'space-around',
-        alignItems: 'center',
-        paddingVertical: SPACING.md,
-        marginVertical: SPACING.sm,
-    },
-    volumeDivider: {
+    sheetKicker: { fontSize: 11, fontWeight: '600', letterSpacing: 0.9, color: '#C7D8F5' },
+    sheetValues: { flexDirection: 'row', alignItems: 'flex-end' },
+    sheetDivider: {
         width: 1,
-        height: '80%',
-        backgroundColor: COLORS.borderLight,
+        alignSelf: 'stretch',
+        backgroundColor: 'rgba(255,255,255,0.25)',
+        marginHorizontal: 16,
     },
-    volumeItem: {
+    bigValue: { fontSize: 34, lineHeight: 38, fontWeight: '700', color: '#fff' },
+    bigUnit: { fontSize: 13, color: '#DCE7FA' },
+    sheetSummary: { fontSize: 12, color: '#DCE7FA' },
+    sheetActions: { flexDirection: 'row', gap: 8 },
+    saveBtn: {
+        flex: 1.4,
+        height: 48,
+        borderRadius: 12,
+        backgroundColor: '#fff',
+        flexDirection: 'row',
         alignItems: 'center',
+        justifyContent: 'center',
+        gap: 6,
+    },
+    saveText: { fontSize: 15, fontWeight: '700', color: COLORS.navy },
+    shareBtn: {
         flex: 1,
-    },
-    volumeValue: {
-        fontSize: 24,
-        fontWeight: 'bold',
-        color: COLORS.primary,
-        marginTop: SPACING.xs,
-    },
-    volumeUnit: {
-        fontSize: 12,
-        color: COLORS.primary,
-        fontWeight: '500',
-    },
-    calculationDate: {
-        fontSize: 11,
-        color: COLORS.textLight,
-        textAlign: 'center',
-        marginTop: SPACING.sm,
-        fontStyle: 'italic',
-    },
-    footer: {
-        marginTop: SPACING.lg,
+        height: 48,
+        borderRadius: 12,
+        borderWidth: 1.5,
+        borderColor: 'rgba(255,255,255,0.7)',
+        flexDirection: 'row',
         alignItems: 'center',
-        paddingBottom: SPACING.md,
+        justifyContent: 'center',
+        gap: 6,
     },
-    footerText: {
-        fontSize: 11,
-        color: COLORS.textLight,
-        textAlign: 'center',
-    },
+    shareText: { fontSize: 15, fontWeight: '600', color: '#fff' },
+    btnDisabled: { opacity: 0.5 },
 });
 
 export default CalculatorScreen;

@@ -4,15 +4,14 @@ import {
     Text,
     StyleSheet,
     FlatList,
-    TouchableOpacity,
-    Alert,
-    Platform
+    TouchableOpacity,    Platform
 } from 'react-native';
+import { Alert } from '../components/AppAlert';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import { MaterialIcons, MaterialCommunityIcons } from '@expo/vector-icons';
 import { useFocusEffect } from '@react-navigation/native';
-import { COLORS, SPACING, FONTS, SHADOWS, CARD_STYLES, BUTTON_STYLES } from '../theme/theme';
+import { COLORS, SPACING, FONTS, SHADOWS, CARD_STYLES } from '../theme/theme';
 
 const ReportScreen = () => {
     const [calculations, setCalculations] = useState([]);
