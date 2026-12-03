@@ -1,10 +1,27 @@
 // Regras de cálculo de volume, sem dependência de UI (fácil de testar).
 
+// Capacidade em L/m = 0,50671 × ID² (ID em polegadas) = área da seção interna.
+const LITERS_PER_METER_PER_IN2 = 0.50671;
+const capacityFromId = (idInches) =>
+    Math.round(idInches * idInches * LITERS_PER_METER_PER_IN2 * 1000) / 1000;
+
+// Linha (line pipe) NPS 4" – API 5L / ASME B36.10, OD 4,500". ID = OD − 2 × parede.
+const linePipe4 = (schedule, idInches) => ({
+    label: `4 ${schedule}`,
+    display: `4″ ${schedule}`,
+    name: `Linha 4" ${schedule}`,
+    constant: capacityFromId(idInches),
+});
+
 export const PIPES = {
     '1': { label: '2 3/8', name: 'Tubo (2 3/8)', constant: 2.019 }, // litros por metro
     '2': { label: '2 7/8', name: 'Tubo (2 7/8)', constant: 3.020 },
     '3': { label: '3 1/2', name: 'Tubo (3 1/2)', constant: 4.531 },
+    '4': linePipe4('Sch 40', 4.026), // o mais usado em campo (linhas de produção/transferência)
 };
+
+// Texto curto para exibição: "2 3/8″" ou "4″ Sch 40".
+export const pipeDisplay = (pipe) => pipe.display ?? `${pipe.label}″`;
 
 export const OPERATIONS = {
     '1': 'Apoio a slickline',

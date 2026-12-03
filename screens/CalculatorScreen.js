@@ -17,6 +17,7 @@ import { COLORS, SPACING } from '../theme/theme';
 import { searchWells } from '../services/database';
 import {
     PIPES,
+    pipeDisplay,
     OPERATIONS,
     computeVolume,
     formatNumber,
@@ -80,7 +81,7 @@ const CalculatorScreen = () => {
     };
 
     const summary = volume
-        ? `${wellName || 'Poço'} · ${distance} m · tubo ${PIPES[selectedPipe].label}″`
+        ? `${wellName || 'Poço'} · ${distance} m · tubo ${pipeDisplay(PIPES[selectedPipe])}`
         : 'Informe uma distância maior que zero';
 
     const saveCalculation = async () => {
@@ -234,7 +235,7 @@ const CalculatorScreen = () => {
                                     accessibilityState={{ selected: active }}
                                 >
                                     <Text style={[styles.chipTitle, active && styles.chipTitleActive]}>
-                                        {pipe.label}″
+                                        {pipeDisplay(pipe)}
                                     </Text>
                                     <Text style={[styles.chipSub, active && styles.chipSubActive]}>
                                         {String(pipe.constant).replace('.', ',')} L/m
@@ -389,10 +390,13 @@ const styles = StyleSheet.create({
     suggestionName: { fontSize: 15, fontWeight: '600', color: COLORS.primary },
     suggestionMeta: { fontSize: 12, color: COLORS.textSecondary },
     suggestionComp: { fontSize: 13, fontWeight: '600', color: COLORS.text },
-    chips: { flexDirection: 'row', gap: 8 },
+    // Grade 2×2: cada opção ocupa metade da largura, com área de toque grande
+    chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
     chip: {
-        flex: 1,
-        minHeight: 58,
+        flexBasis: '47%',
+        flexGrow: 1,
+        minHeight: 72,
+        paddingVertical: 10,
         alignItems: 'center',
         justifyContent: 'center',
         borderWidth: 1,
@@ -401,9 +405,9 @@ const styles = StyleSheet.create({
         backgroundColor: COLORS.surface,
     },
     chipActive: { borderWidth: 2, borderColor: COLORS.primary, backgroundColor: COLORS.primarySoft },
-    chipTitle: { fontSize: 16, fontWeight: '600', color: COLORS.text },
+    chipTitle: { fontSize: 18, fontWeight: '600', color: COLORS.text },
     chipTitleActive: { fontWeight: '700', color: COLORS.navy },
-    chipSub: { fontSize: 11, color: COLORS.textSecondary },
+    chipSub: { fontSize: 13, marginTop: 2, color: COLORS.textSecondary },
     chipSubActive: { color: COLORS.navy },
     sheet: {
         backgroundColor: COLORS.navy,
